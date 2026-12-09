@@ -298,6 +298,65 @@ Supported providers:
 - **TTS**: ElevenLabs (`ELEVENLABS_API_KEY`), OpenAI (`OPENAI_API_KEY`), Deepgram Aura (`DEEPGRAM_API_KEY`)
 - **STT**: Deepgram streaming WebSocket (`DEEPGRAM_API_KEY`, `VOX_DEEPGRAM_MODEL`, `VOX_DEEPGRAM_LANGUAGE`), OpenAI Whisper (`OPENAI_API_KEY`)
 
+## Go Library (`pkg/vox`)
+
+Import `github.com/cafecito-games/vox/pkg/vox` to post to Discord directly from Go without invoking the `vox` binary. Both clients suppress mentions by default, validate embeds against Discord's limits (with optional truncation and markdown escaping), and return typed errors (`errors.Is` / `errors.As`).
+
+### Webhook Posting
+
+```go
+client, err := vox.NewWebhookClient(
+    os.Getenv("DISCORD_WEBHOOK_URL"),
+    vox.WithWebhookEmbedOptions(vox.EmbedOptions{
+        Truncate:     true,
+        EscapeFields: true,
+    }),
+)
+if err != nil {
+    return err
+}
+defer client.Close(context.Background())
+
+posted, err := client.Post(ctx, vox.Message{
+    Content: "Deployment complete",
+    Embeds: []vox.Embed{
+        {
+            Title: "v1.4.0",
+            Color: 0x2F7D4B,
+            Fields: []vox.EmbedField{
+                {Name: "Environment", Value: "production", Inline: true},
+            },
+        },
+    },
+})
+```
+
+Use `client.PostRaw(ctx, rawJSON, ...)` to send a raw Discord webhook JSON payload with the same default mention suppression and embed hygiene.
+
+### Bot REST Posting (Send, Edit, Delete)
+
+```go
+bot, err := vox.NewBotClient(os.Getenv("DISCORD_BOT_TOKEN"))
+if err != nil {
+    return err
+}
+defer bot.Close(context.Background())
+
+posted, err := bot.SendMessage(ctx, "#deployments", vox.Message{
+    Content: "Starting release rollout",
+})
+if err != nil {
+    return err
+}
+
+updated := "Release rollout complete"
+_, err = bot.EditMessage(ctx, posted.ChannelID, posted.ID, vox.MessageEdit{
+    Content: &updated,
+})
+```
+
+`BotClient` uses HTTP-only REST (no Gateway session) and also provides `DeleteMessage(ctx, channel, messageID)`.
+
 ## Configuration & Environment
 
 Token resolution order:
@@ -332,6 +391,7 @@ flowchart LR
 
 ```text
 cmd/vox/                 Binary entrypoint & OS signal handling
+pkg/vox/                 Public Go library for webhook and HTTP-only bot posting
 internal/
 ├── buildinfo/           Version/commit/date metadata injected via -ldflags
 ├── cli/                 Thin Cobra command tree + agent `vox schema`
