@@ -84,14 +84,20 @@ func TestWebhookClientPost(t *testing.T) {
 	require.NoError(t, err)
 	defer client.Close(context.Background())
 
+	eastern := time.FixedZone("EST", -5*3600)
+	timestamp := time.Date(2026, time.December, 9, 10, 30, 0, 0, eastern)
 	posted, err := client.Post(context.Background(), Message{
 		Content:  "Deploy finished",
 		ThreadID: "987654321098765432",
 		Embeds: []Embed{
 			{
-				Title:  strings.Repeat("x", MaxEmbedTitleLength+20),
-				Color:  0x5865F2,
-				Fields: []EmbedField{{Name: "*Branch*", Value: "[main](https://evil.example)", Inline: true}},
+				Title:     strings.Repeat("x", MaxEmbedTitleLength+20),
+				Color:     0x5865F2,
+				Timestamp: &timestamp,
+				Fields:    []EmbedField{{Name: "*Branch*", Value: "[main](https://evil.example)", Inline: true}},
+			},
+			{
+				Title: "Without timestamp",
 			},
 		},
 	})
@@ -109,13 +115,18 @@ func TestWebhookClientPost(t *testing.T) {
 
 	embeds, ok := capturedBody["embeds"].([]any)
 	require.True(t, ok)
-	require.Len(t, embeds, 1)
+	require.Len(t, embeds, 2)
 	firstEmbed := embeds[0].(map[string]any)
 	assert.True(t, strings.HasSuffix(firstEmbed["title"].(string), "…"))
+	assert.Equal(t, "2026-12-09T15:30:00Z", firstEmbed["timestamp"])
 	fields := firstEmbed["fields"].([]any)
 	firstField := fields[0].(map[string]any)
 	assert.Equal(t, `\*Branch\*`, firstField["name"])
 	assert.Equal(t, `\[main\]\(https://evil.example\)`, firstField["value"])
+
+	secondEmbed := embeds[1].(map[string]any)
+	_, hasTimestamp := secondEmbed["timestamp"]
+	assert.False(t, hasTimestamp)
 }
 
 func TestWebhookClientPostWithAttachmentsAndValidation(t *testing.T) {
