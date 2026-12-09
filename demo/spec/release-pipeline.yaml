@@ -1,0 +1,23 @@
+version: 1
+roles:
+    - name: release-bot
+      color: "2F7D4B"
+      permissions:
+        - view_channel
+        - send_messages
+        - embed_links
+categories:
+    - name: Release
+channels:
+    - name: release-notes
+      type: text
+      category: Release
+      topic: Automated release announcements posted by vox
+      overwrites:
+        - role: release-bot
+          allow:
+            - view_channel
+            - send_messages
+            - embed_links
+          deny:
+            - mention_everyone

@@ -1,0 +1,3 @@
+# Local credentials and demo-scoped vox state.
+demo.env
+.vox/

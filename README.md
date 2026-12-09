@@ -18,6 +18,14 @@
 
 **Talk to Discord from your terminal or drive it programmatically from an AI agent.** Send messages, manage channels and roles, inspect audit logs, reconcile servers as YAML/JSON code, schedule recurring tasks, stream live events, build interactive Components v2 dashboards, and join E2EE voice channels &mdash; all from one static binary with zero runtime dependencies for text features.
 
+<p align="center">
+  <img src="demo/vox.gif" alt="vox demo: creating a channel, posting an embed, streaming live Gateway events as NDJSON, diffing a server spec, and joining an E2EE voice channel" width="900">
+</p>
+
+<p align="center">
+  <sub>Every command in the recording runs for real against a live Discord server. Re-record it with <code>task demo</code> &mdash; see <a href="demo/README.md">demo/README.md</a>.</sub>
+</p>
+
 ## Highlights
 
 - **Human & agent ergonomic** &mdash; Clean plain-text output on TTYs, universal `--json` on every command, compact NDJSON for event streams, and `vox schema --json` so AI agents can introspect every command, flag, exit code, and `serve` action in one call.
