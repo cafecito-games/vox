@@ -61,6 +61,21 @@ tasks:
     cmds:
       - goreleaser release --snapshot --clean
 
+  demo:
+    desc: Re-record the asciinema demo into demo/vox.cast and demo/vox.gif
+    cmds:
+      - ./demo/record.sh {{.CLI_ARGS}}
+
+  demo:play:
+    desc: Play the recorded asciinema demo
+    cmds:
+      - ./demo/play.sh
+
+  demo:gif:
+    desc: Re-render demo/vox.gif from the existing cast without re-recording
+    cmds:
+      - ./demo/gif.sh
+
   clean:
     desc: Remove build artifacts and coverage files
     cmds:
