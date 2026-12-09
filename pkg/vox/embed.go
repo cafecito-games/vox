@@ -157,6 +157,10 @@ func TruncateEmbeds(embeds []Embed) []Embed {
 			authorCopy.Name = truncateRunes(authorCopy.Name, MaxEmbedAuthorNameLength)
 			embed.Author = &authorCopy
 		}
+		if embed.Timestamp != nil {
+			timestampCopy := *embed.Timestamp
+			embed.Timestamp = &timestampCopy
+		}
 		if len(embed.Fields) > 0 {
 			fieldCount := min(len(embed.Fields), MaxEmbedFieldCount)
 			fields := make([]EmbedField, fieldCount)
@@ -269,6 +273,10 @@ func toDisgoEmbed(embed Embed) disgodiscord.Embed {
 		Description: embed.Description,
 		URL:         embed.URL,
 		Color:       embed.Color,
+	}
+	if embed.Timestamp != nil {
+		timestamp := embed.Timestamp.UTC()
+		result.Timestamp = &timestamp
 	}
 	if embed.Author != nil && (embed.Author.Name != "" || embed.Author.URL != "" || embed.Author.IconURL != "") {
 		result.Author = &disgodiscord.EmbedAuthor{

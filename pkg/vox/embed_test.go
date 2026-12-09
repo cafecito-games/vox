@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -70,6 +71,38 @@ func TestValidateAndTruncateEmbeds(t *testing.T) {
 	// Out-of-range color is rejected.
 	require.ErrorIs(t, ValidateEmbed(Embed{Title: "bad", Color: 0x1000000}), ErrValidation)
 	require.ErrorIs(t, ValidateEmbed(Embed{Title: "bad", Color: -1}), ErrValidation)
+}
+
+func TestEmbedTimestampConversionAndTruncation(t *testing.T) {
+	eastern := time.FixedZone("EST", -5*3600)
+	localTime := time.Date(2026, time.December, 9, 10, 30, 0, 0, eastern)
+
+	embedWithTimestamp := Embed{
+		Title:     "Alert",
+		Timestamp: &localTime,
+	}
+
+	// Timestamp does not count toward Discord's 6000-character embed text budget.
+	assert.Equal(t, len("Alert"), EmbedCharacterCount(embedWithTimestamp))
+	require.NoError(t, ValidateEmbed(embedWithTimestamp))
+
+	// TruncateEmbeds preserves Timestamp without aliasing the caller's pointer.
+	truncated := TruncateEmbeds([]Embed{embedWithTimestamp})
+	require.Len(t, truncated, 1)
+	require.NotNil(t, truncated[0].Timestamp)
+	assert.True(t, truncated[0].Timestamp.Equal(localTime))
+	assert.NotSame(t, embedWithTimestamp.Timestamp, truncated[0].Timestamp)
+
+	// toDisgoEmbed converts Timestamp to UTC and clones the pointer.
+	converted := toDisgoEmbed(embedWithTimestamp)
+	require.NotNil(t, converted.Timestamp)
+	assert.Equal(t, time.UTC, converted.Timestamp.Location())
+	assert.Equal(t, time.Date(2026, time.December, 9, 15, 30, 0, 0, time.UTC), *converted.Timestamp)
+	assert.NotSame(t, embedWithTimestamp.Timestamp, converted.Timestamp)
+
+	// Nil Timestamp stays nil.
+	convertedWithoutTimestamp := toDisgoEmbed(Embed{Title: "No timestamp"})
+	assert.Nil(t, convertedWithoutTimestamp.Timestamp)
 }
 
 func TestOpenAttachment(t *testing.T) {
