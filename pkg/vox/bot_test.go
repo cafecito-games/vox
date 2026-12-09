@@ -66,15 +66,21 @@ func TestBotClientSendEditDeleteByChannelID(t *testing.T) {
 	defer client.Close(context.Background())
 
 	timestamp := time.Date(2026, time.December, 9, 15, 30, 0, 0, time.UTC)
+	author := &EmbedAuthor{Name: "release_bot", URL: "https://example.com/release_bot"}
+	footer := &EmbedFooter{Text: "cluster *us-east*"}
 	posted, err := client.SendMessage(context.Background(), "111222333444555666", Message{
 		Content:          "Hello from library",
 		ReplyToMessageID: "888000111222333444",
 		Embeds: []Embed{
 			{
-				Title:     "Status",
-				Color:     0x2F7D4B,
-				Timestamp: &timestamp,
-				Fields:    []EmbedField{{Name: "*Env*", Value: "prod"}},
+				Title:       "**Status**",
+				Description: "Check [details](https://evil.example)",
+				URL:         "https://example.com/status_1",
+				Color:       0x2F7D4B,
+				Timestamp:   &timestamp,
+				Author:      author,
+				Footer:      footer,
+				Fields:      []EmbedField{{Name: "*Env*", Value: "prod_1"}},
 			},
 		},
 	})
@@ -92,7 +98,19 @@ func TestBotClientSendEditDeleteByChannelID(t *testing.T) {
 	assert.Equal(t, "888000111222333444", ref["message_id"])
 	sentEmbeds := lastBody["embeds"].([]any)
 	require.Len(t, sentEmbeds, 1)
-	assert.Equal(t, "2026-12-09T15:30:00Z", sentEmbeds[0].(map[string]any)["timestamp"])
+	sentEmbed := sentEmbeds[0].(map[string]any)
+	assert.Equal(t, "2026-12-09T15:30:00Z", sentEmbed["timestamp"])
+	assert.Equal(t, `\*\*Status\*\*`, sentEmbed["title"])
+	assert.Equal(t, `Check \[details\]\(https://evil.example\)`, sentEmbed["description"])
+	assert.Equal(t, "https://example.com/status_1", sentEmbed["url"])
+	assert.Equal(t, `release\_bot`, sentEmbed["author"].(map[string]any)["name"])
+	assert.Equal(t, "https://example.com/release_bot", sentEmbed["author"].(map[string]any)["url"])
+	assert.Equal(t, `cluster \*us-east\*`, sentEmbed["footer"].(map[string]any)["text"])
+	sentFields := sentEmbed["fields"].([]any)
+	assert.Equal(t, `\*Env\*`, sentFields[0].(map[string]any)["name"])
+	assert.Equal(t, `prod\_1`, sentFields[0].(map[string]any)["value"])
+	assert.Equal(t, "release_bot", author.Name)
+	assert.Equal(t, "cluster *us-east*", footer.Text)
 
 	// Edit message content and clear embeds.
 	updatedContent := "Updated content"
