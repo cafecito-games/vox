@@ -265,21 +265,39 @@ func (client *BotClient) resolveChannelID(ctx context.Context, identifier string
 }
 
 func (client *BotClient) fetchAllGuilds(ctx context.Context) ([]disgodiscord.OAuth2Guild, error) {
+	maxConcurrency := 1
+	gatewayBot, err := client.restClient.GetGatewayBot(rest.WithCtx(ctx))
+	if err != nil {
+		return nil, mapBotError(err)
+	}
+	if gatewayBot != nil && gatewayBot.SessionStartLimit.MaxConcurrency > 1 {
+		maxConcurrency = gatewayBot.SessionStartLimit.MaxConcurrency
+	}
+
 	var all []disgodiscord.OAuth2Guild
-	var after snowflake.ID
-	for {
-		batch, err := client.restClient.GetCurrentUserGuilds("", 0, after, 200, 0, true, rest.WithCtx(ctx))
-		if err != nil {
-			return nil, mapBotError(err)
+	seen := make(map[snowflake.ID]struct{})
+	for shard := range maxConcurrency {
+		var after snowflake.ID
+		for {
+			batch, err := client.restClient.GetCurrentUserGuilds("", 0, after, 200, shard, true, rest.WithCtx(ctx))
+			if err != nil {
+				return nil, mapBotError(err)
+			}
+			if len(batch) == 0 {
+				break
+			}
+			for _, guild := range batch {
+				if _, exists := seen[guild.ID]; exists {
+					continue
+				}
+				seen[guild.ID] = struct{}{}
+				all = append(all, guild)
+			}
+			if len(batch) < 200 {
+				break
+			}
+			after = batch[len(batch)-1].ID
 		}
-		if len(batch) == 0 {
-			break
-		}
-		all = append(all, batch...)
-		if len(batch) < 200 {
-			break
-		}
-		after = batch[len(batch)-1].ID
 	}
 	return all, nil
 }

@@ -114,6 +114,8 @@ func TestBotClientChannelNameResolutionAndAttachments(t *testing.T) {
 	httpClient := &http.Client{
 		Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
 			switch {
+			case request.Method == http.MethodGet && strings.HasSuffix(request.URL.Path, "/gateway/bot"):
+				return jsonResponse(http.StatusOK, `{"url":"wss://gateway.discord.gg","shards":1,"session_start_limit":{"total":1000,"remaining":999,"reset_after":14400000,"max_concurrency":1}}`), nil
 			case request.Method == http.MethodGet && strings.HasSuffix(request.URL.Path, "/users/@me/guilds"):
 				return jsonResponse(http.StatusOK, `[{"id":"100000000000000001","name":"Main"}]`), nil
 			case request.Method == http.MethodGet && strings.HasSuffix(request.URL.Path, "/guilds/100000000000000001/channels"):
@@ -145,6 +147,49 @@ func TestBotClientChannelNameResolutionAndAttachments(t *testing.T) {
 	// Missing channel returns ErrNotFound.
 	_, err = client.SendMessage(context.Background(), "#nonexistent", Message{Content: "hi"})
 	require.ErrorIs(t, err, ErrNotFound)
+}
+
+func TestBotClientChannelNameResolutionAcrossShards(t *testing.T) {
+	httpClient := &http.Client{
+		Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+			switch {
+			case request.Method == http.MethodGet && strings.HasSuffix(request.URL.Path, "/gateway/bot"):
+				return jsonResponse(http.StatusOK, `{"url":"wss://gateway.discord.gg","shards":2,"session_start_limit":{"total":1000,"remaining":999,"reset_after":14400000,"max_concurrency":2}}`), nil
+			case request.Method == http.MethodGet && strings.HasSuffix(request.URL.Path, "/users/@me/guilds"):
+				switch request.URL.Query().Get("shard") {
+				case "0":
+					return jsonResponse(http.StatusOK, `[{"id":"100000000000000001","name":"Guild Zero"}]`), nil
+				case "1":
+					return jsonResponse(http.StatusOK, `[{"id":"100000000000000002","name":"Guild One"}]`), nil
+				default:
+					return jsonResponse(http.StatusOK, `[]`), nil
+				}
+			case request.Method == http.MethodGet && strings.HasSuffix(request.URL.Path, "/guilds/100000000000000001/channels"):
+				return jsonResponse(http.StatusOK, `[{"id":"200000000000000001","type":0,"name":"shared"}]`), nil
+			case request.Method == http.MethodGet && strings.HasSuffix(request.URL.Path, "/guilds/100000000000000002/channels"):
+				return jsonResponse(http.StatusOK, `[{"id":"200000000000000002","type":0,"name":"shared"},{"id":"200000000000000003","type":0,"name":"shard-one-only"}]`), nil
+			case request.Method == http.MethodPost && strings.HasSuffix(request.URL.Path, "/channels/200000000000000003/messages"):
+				return jsonResponse(http.StatusOK, `{"id":"300000000000000003","channel_id":"200000000000000003"}`), nil
+			default:
+				return jsonResponse(http.StatusNotFound, `{"message":"not found"}`), nil
+			}
+		}),
+	}
+
+	client, err := NewBotClient("test-bot-token", WithHTTPClient(httpClient))
+	require.NoError(t, err)
+	defer client.Close(context.Background())
+
+	// Channel located only in shard 1 is resolved and delivered.
+	posted, err := client.SendMessage(context.Background(), "#shard-one-only", Message{Content: "hello shard 1"})
+	require.NoError(t, err)
+	assert.Equal(t, "300000000000000003", posted.ID)
+	assert.Equal(t, "200000000000000003", posted.ChannelID)
+
+	// Duplicate channel name split across shard 0 and shard 1 returns an ambiguity error.
+	_, err = client.SendMessage(context.Background(), "#shared", Message{Content: "hello"})
+	require.ErrorIs(t, err, ErrValidation)
+	assert.Contains(t, err.Error(), "ambiguous")
 }
 
 func TestBotClientValidationAndErrorMapping(t *testing.T) {
