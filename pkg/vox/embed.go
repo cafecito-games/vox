@@ -240,6 +240,20 @@ func prepareDisgoEmbeds(embeds []Embed, options EmbedOptions) ([]disgodiscord.Em
 	processed := make([]Embed, len(embeds))
 	for index, embed := range embeds {
 		embedCopy := embed
+		if options.EscapeFields {
+			embedCopy.Title = EscapeMarkdown(embedCopy.Title)
+			embedCopy.Description = EscapeMarkdown(embedCopy.Description)
+			if embed.Author != nil {
+				authorCopy := *embed.Author
+				authorCopy.Name = EscapeMarkdown(authorCopy.Name)
+				embedCopy.Author = &authorCopy
+			}
+			if embed.Footer != nil {
+				footerCopy := *embed.Footer
+				footerCopy.Text = EscapeMarkdown(footerCopy.Text)
+				embedCopy.Footer = &footerCopy
+			}
+		}
 		if len(embed.Fields) > 0 {
 			fields := make([]EmbedField, len(embed.Fields))
 			for fieldIndex, field := range embed.Fields {
@@ -333,18 +347,50 @@ func prepareRawPayloadEmbeds(payload map[string]json.RawMessage, options EmbedOp
 		}
 		var embed Embed
 		if title, exists := rawEmbed["title"].(string); exists {
+			if options.EscapeFields {
+				escapedTitle := EscapeMarkdown(title)
+				if escapedTitle != title {
+					rawEmbed["title"] = escapedTitle
+					modified = true
+				}
+				title = escapedTitle
+			}
 			embed.Title = title
 		}
 		if description, exists := rawEmbed["description"].(string); exists {
+			if options.EscapeFields {
+				escapedDescription := EscapeMarkdown(description)
+				if escapedDescription != description {
+					rawEmbed["description"] = escapedDescription
+					modified = true
+				}
+				description = escapedDescription
+			}
 			embed.Description = description
 		}
 		if rawFooter, exists := rawEmbed["footer"].(map[string]any); exists {
 			if text, hasText := rawFooter["text"].(string); hasText {
+				if options.EscapeFields {
+					escapedText := EscapeMarkdown(text)
+					if escapedText != text {
+						rawFooter["text"] = escapedText
+						modified = true
+					}
+					text = escapedText
+				}
 				embed.Footer = &EmbedFooter{Text: text}
 			}
 		}
 		if rawAuthor, exists := rawEmbed["author"].(map[string]any); exists {
 			if name, hasName := rawAuthor["name"].(string); hasName {
+				if options.EscapeFields {
+					escapedName := EscapeMarkdown(name)
+					if escapedName != name {
+						rawAuthor["name"] = escapedName
+						modified = true
+					}
+					name = escapedName
+				}
 				embed.Author = &EmbedAuthor{Name: name}
 			}
 		}

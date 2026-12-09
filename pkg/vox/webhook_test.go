@@ -86,18 +86,24 @@ func TestWebhookClientPost(t *testing.T) {
 
 	eastern := time.FixedZone("EST", -5*3600)
 	timestamp := time.Date(2026, time.December, 9, 10, 30, 0, 0, eastern)
+	author := &EmbedAuthor{Name: "ci_bot", URL: "https://example.com/ci_bot"}
+	footer := &EmbedFooter{Text: "run *99*", IconURL: "https://example.com/footer_icon.png"}
 	posted, err := client.Post(context.Background(), Message{
 		Content:  "Deploy finished",
 		ThreadID: "987654321098765432",
 		Embeds: []Embed{
 			{
-				Title:     strings.Repeat("x", MaxEmbedTitleLength+20),
-				Color:     0x5865F2,
-				Timestamp: &timestamp,
-				Fields:    []EmbedField{{Name: "*Branch*", Value: "[main](https://evil.example)", Inline: true}},
+				Title:       strings.Repeat("x", MaxEmbedTitleLength+20),
+				Description: "Alert: [click](https://evil.example)",
+				URL:         "https://example.com/deploy_1",
+				Color:       0x5865F2,
+				Timestamp:   &timestamp,
+				Author:      author,
+				Footer:      footer,
+				Fields:      []EmbedField{{Name: "*Branch*", Value: "[main](https://evil.example)", Inline: true}},
 			},
 			{
-				Title: "Without timestamp",
+				Title: "**Without** timestamp",
 			},
 		},
 	})
@@ -118,13 +124,26 @@ func TestWebhookClientPost(t *testing.T) {
 	require.Len(t, embeds, 2)
 	firstEmbed := embeds[0].(map[string]any)
 	assert.True(t, strings.HasSuffix(firstEmbed["title"].(string), "…"))
+	assert.Equal(t, `Alert: \[click\]\(https://evil.example\)`, firstEmbed["description"])
+	assert.Equal(t, "https://example.com/deploy_1", firstEmbed["url"])
 	assert.Equal(t, "2026-12-09T15:30:00Z", firstEmbed["timestamp"])
+	sentAuthor := firstEmbed["author"].(map[string]any)
+	assert.Equal(t, `ci\_bot`, sentAuthor["name"])
+	assert.Equal(t, "https://example.com/ci_bot", sentAuthor["url"])
+	sentFooter := firstEmbed["footer"].(map[string]any)
+	assert.Equal(t, `run \*99\*`, sentFooter["text"])
+	assert.Equal(t, "https://example.com/footer_icon.png", sentFooter["icon_url"])
 	fields := firstEmbed["fields"].([]any)
 	firstField := fields[0].(map[string]any)
 	assert.Equal(t, `\*Branch\*`, firstField["name"])
 	assert.Equal(t, `\[main\]\(https://evil.example\)`, firstField["value"])
 
+	// Caller Author/Footer pointers remain unmutated.
+	assert.Equal(t, "ci_bot", author.Name)
+	assert.Equal(t, "run *99*", footer.Text)
+
 	secondEmbed := embeds[1].(map[string]any)
+	assert.Equal(t, `\*\*Without\*\* timestamp`, secondEmbed["title"])
 	_, hasTimestamp := secondEmbed["timestamp"]
 	assert.False(t, hasTimestamp)
 }
@@ -195,7 +214,14 @@ func TestWebhookClientPostRaw(t *testing.T) {
 
 	rawPayload := []byte(`{
 		"content": "Alert",
-		"embeds": [{"title": "Build", "fields": [{"name": "_ref_", "value": "main"}]}],
+		"embeds": [{
+			"title": "**Build**",
+			"description": "See [link](https://evil.example)",
+			"url": "https://example.com/build_1",
+			"author": {"name": "ci_bot", "url": "https://example.com/ci_bot"},
+			"footer": {"text": "env: _prod_"},
+			"fields": [{"name": "_ref_", "value": "main"}]
+		}],
 		"components": [{"type": 1, "components": []}]
 	}`)
 	posted, err := client.PostRaw(
@@ -211,7 +237,14 @@ func TestWebhookClientPostRaw(t *testing.T) {
 	assert.NotNil(t, capturedBody["allowed_mentions"])
 
 	embeds := capturedBody["embeds"].([]any)
-	fields := embeds[0].(map[string]any)["fields"].([]any)
+	firstEmbed := embeds[0].(map[string]any)
+	assert.Equal(t, `\*\*Build\*\*`, firstEmbed["title"])
+	assert.Equal(t, `See \[link\]\(https://evil.example\)`, firstEmbed["description"])
+	assert.Equal(t, "https://example.com/build_1", firstEmbed["url"])
+	assert.Equal(t, `ci\_bot`, firstEmbed["author"].(map[string]any)["name"])
+	assert.Equal(t, "https://example.com/ci_bot", firstEmbed["author"].(map[string]any)["url"])
+	assert.Equal(t, `env: \_prod\_`, firstEmbed["footer"].(map[string]any)["text"])
+	fields := firstEmbed["fields"].([]any)
 	assert.Equal(t, `\_ref\_`, fields[0].(map[string]any)["name"])
 
 	// Non-object or multi-object payloads are rejected.

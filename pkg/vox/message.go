@@ -89,7 +89,9 @@ type Embed struct {
 type EmbedOptions struct {
 	// Truncate clips overlong embed text, field counts, and embed counts to Discord's limits with an ellipsis.
 	Truncate bool
-	// EscapeFields escapes Discord markdown and link-injection characters in embed field names and values.
+	// EscapeFields escapes Discord markdown and link-injection characters in embed text
+	// (title, description, author name, footer text, and field names and values).
+	// URL fields are left unescaped.
 	EscapeFields bool
 }
 
